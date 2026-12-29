@@ -3,3 +3,4 @@
 void voiceBegin();
 void voicePoll();
 bool voiceEnabled();
+bool voiceConnected();

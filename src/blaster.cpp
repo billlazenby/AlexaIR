@@ -6,6 +6,7 @@
 #include <IRutils.h>
 #include <LittleFS.h>
 #include "config.h"
+#include "display.h"
 
 static bool outputInverted = IR_SEND_INVERTED;
 static bool outputCarrier = true;
@@ -73,7 +74,11 @@ static uint16_t carrierBurst(bool onIsHigh, uint32_t ms) {
     delayMicroseconds(13);
     if (digitalRead(kIrRecvPin) == LOW) lows++;
     if (millis() - fed >= 20) {
+#if defined(ESP8266)
       ESP.wdtFeed();
+#else
+      yield();
+#endif
       fed = millis();
     }
   }
@@ -106,7 +111,8 @@ String blasterGlowLoopback() {
   irrecv.enableIRIn();
   Serial.printf("Loopback idle=%d normal=%u inverted=%u\n", idle, normal, inverted);
   if (idle == LOW && !sawNormal && !sawInverted) {
-    return "Receiver pin is stuck low. Check receiver OUT on D5, VCC on 3.3V, and a shared ground.";
+    return String("Receiver pin is stuck low. Check receiver OUT on ") + kIrRecvLabel +
+           ", VCC on 3.3V, and a shared ground.";
   }
   if (sawNormal || sawInverted) {
     return "Receiver saw the infrared beam. Polarity is normal. Hold the clear LED an inch from the device, re-learn power, and test.";
@@ -218,6 +224,9 @@ static void printCode(const char* action, const char* device, const char* slot, 
     Serial.print(code.raw[i]);
   }
   Serial.println();
+  char note[22];
+  snprintf(note, sizeof(note), "%s %s", device, slot);
+  displayNote(note);
 }
 
 bool blasterTakeLearn(const char* device, const char* slot, IrCode& captured) {
@@ -270,14 +279,20 @@ bool blasterBusy() {
 }
 
 static void sendLocked(const IrCode& code) {
+#if defined(ESP8266)
   noInterrupts();
+#endif
   if (code.rawLen >= 6) {
     irsend->sendRaw(code.raw, code.rawLen, code.khz ? code.khz : 38);
   } else if (code.bits > 0) {
     irsend->send(strToDecodeType(code.protocol), code.value, code.bits, 0);
   }
+#if defined(ESP8266)
   interrupts();
   ESP.wdtFeed();
+#else
+  yield();
+#endif
 }
 
 static void transmit(const IrCode& code) {

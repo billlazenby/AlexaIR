@@ -100,6 +100,8 @@ static bool onActivityModeSimple(const String& deviceId, String& mode) {
 
 bool voiceEnabled() { return idsReady(); }
 
+bool voiceConnected() { return idsReady() && SinricPro.isConnected(); }
+
 void voiceBegin() {
   if (!idsReady()) {
     Serial.println("Sinric ids are placeholders. Learn page only.");

@@ -5,9 +5,14 @@
 #include <LittleFS.h>
 
 static bool ensureFs() {
+#if defined(ESP8266)
   if (LittleFS.begin()) return true;
   LittleFS.format();
   return LittleFS.begin();
+#else
+  if (LittleFS.begin(false)) return true;
+  return LittleFS.begin(true);
+#endif
 }
 
 static String codePath(const char* device, const char* slot) {
@@ -161,15 +166,30 @@ bool storeHasCode(const char* device, const char* slot) {
   return LittleFS.exists(codePath(device, slot));
 }
 
+static String fileLeaf(String name) {
+  int slash = name.lastIndexOf('/');
+  if (slash >= 0) name = name.substring(slash + 1);
+  name.replace(".json", "");
+  return name;
+}
+
 String storeListCodes() {
   String out;
+#if defined(ESP8266)
   Dir dir = LittleFS.openDir("/c");
   while (dir.next()) {
     if (out.length()) out += "\n";
-    String name = dir.fileName();
-    name.replace(".json", "");
-    out += name;
+    out += fileLeaf(dir.fileName());
   }
+#else
+  File dir = LittleFS.open("/c");
+  if (!dir) return out;
+  for (File file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    if (out.length()) out += "\n";
+    out += fileLeaf(file.name());
+    file.close();
+  }
+#endif
   return out;
 }
 
@@ -210,11 +230,16 @@ bool storeLoadScene(const char* name, Scene& scene) {
   memset(&scene, 0, sizeof(scene));
   File file = LittleFS.open(scenePath(name), "r");
   if (!file) {
-    Dir dir = LittleFS.openDir("/s");
     String wanted = name;
     wanted.toLowerCase();
+#if defined(ESP8266)
+    Dir dir = LittleFS.openDir("/s");
     while (dir.next()) {
       File candidate = dir.openFile("r");
+#else
+    File dir = LittleFS.open("/s");
+    for (File candidate = dir.openNextFile(); candidate; candidate = dir.openNextFile()) {
+#endif
       JsonDocument doc;
       if (deserializeJson(doc, candidate)) {
         candidate.close();
@@ -250,13 +275,21 @@ bool storeLoadScene(const char* name, Scene& scene) {
 
 String storeListScenes() {
   String out;
+#if defined(ESP8266)
   Dir dir = LittleFS.openDir("/s");
   while (dir.next()) {
     File file = dir.openFile("r");
+    String fallback = dir.fileName();
+#else
+  File dir = LittleFS.open("/s");
+  if (!dir) return out;
+  for (File file = dir.openNextFile(); file; file = dir.openNextFile()) {
+    String fallback = file.name();
+#endif
     JsonDocument doc;
     if (!deserializeJson(doc, file)) {
       if (out.length()) out += "\n";
-      out += doc["name"] | dir.fileName();
+      out += doc["name"] | fileLeaf(fallback);
     }
     file.close();
   }

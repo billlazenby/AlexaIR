@@ -1,11 +1,17 @@
 #include "webui.h"
 
+#if defined(ESP8266)
 #include <ESP8266WebServer.h>
+using IrWebServer = ESP8266WebServer;
+#else
+#include <WebServer.h>
+using IrWebServer = WebServer;
+#endif
 #include <IRutils.h>
 #include "blaster.h"
 #include "store.h"
 
-static ESP8266WebServer server(80);
+static IrWebServer server(80);
 static bool capturing = false;
 static char captureDevice[12] = "tv";
 static char captureSlot[24] = "power_on";
